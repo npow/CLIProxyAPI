@@ -300,6 +300,10 @@ func (m *Manager) rebuildAPIKeyModelAliasLocked(cfg *internalconfig.Config) {
 			if entry := resolveVertexAPIKeyConfig(cfg, auth); entry != nil {
 				compileAPIKeyModelAliasForModels(byAlias, entry.Models)
 			}
+		case "cursor":
+			if entry := resolveCursorAPIKeyConfig(cfg, auth); entry != nil {
+				compileAPIKeyModelAliasForModels(byAlias, entry.Models)
+			}
 		default:
 			// OpenAI-compat uses config selection from auth.Attributes.
 			providerKey := ""
@@ -851,6 +855,8 @@ func (m *Manager) applyAPIKeyModelAlias(auth *Auth, requestedModel string) strin
 		upstreamModel = resolveUpstreamModelForCodexAPIKey(cfg, auth, requestedModel)
 	case "vertex":
 		upstreamModel = resolveUpstreamModelForVertexAPIKey(cfg, auth, requestedModel)
+	case "cursor":
+		upstreamModel = resolveUpstreamModelForCursorAPIKey(cfg, auth, requestedModel)
 	default:
 		upstreamModel = resolveUpstreamModelForOpenAICompatAPIKey(cfg, auth, requestedModel)
 	}
@@ -961,6 +967,31 @@ func resolveUpstreamModelForCodexAPIKey(cfg *internalconfig.Config, auth *Auth, 
 
 func resolveUpstreamModelForVertexAPIKey(cfg *internalconfig.Config, auth *Auth, requestedModel string) string {
 	entry := resolveVertexAPIKeyConfig(cfg, auth)
+	if entry == nil {
+		return ""
+	}
+	return resolveModelAliasFromConfigModels(requestedModel, asModelAliasEntries(entry.Models))
+}
+
+func resolveCursorAPIKeyConfig(cfg *internalconfig.Config, auth *Auth) *internalconfig.CursorKey {
+	if cfg == nil || auth == nil || len(cfg.CursorKey) == 0 {
+		return nil
+	}
+	attrToken := ""
+	if auth.Attributes != nil {
+		attrToken = strings.TrimSpace(auth.Attributes["session_token"])
+	}
+	for i := range cfg.CursorKey {
+		entry := &cfg.CursorKey[i]
+		if attrToken != "" && strings.TrimSpace(entry.SessionToken) == attrToken {
+			return entry
+		}
+	}
+	return nil
+}
+
+func resolveUpstreamModelForCursorAPIKey(cfg *internalconfig.Config, auth *Auth, requestedModel string) string {
+	entry := resolveCursorAPIKeyConfig(cfg, auth)
 	if entry == nil {
 		return ""
 	}

@@ -4,7 +4,11 @@ cli-proxy-api
 
 # Configuration
 config.yaml
+config.test-*.yaml
 .env
+
+# Build artifacts
+server-test
 
 # Generated content
 bin/*

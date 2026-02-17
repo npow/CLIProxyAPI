@@ -400,6 +400,8 @@ func (s *Service) ensureExecutorsForAuth(a *coreauth.Auth) {
 		s.coreManager.RegisterExecutor(executor.NewIFlowExecutor(s.cfg))
 	case "kimi":
 		s.coreManager.RegisterExecutor(executor.NewKimiExecutor(s.cfg))
+	case "cursor":
+		s.coreManager.RegisterExecutor(executor.NewCursorExecutor(s.cfg))
 	default:
 		providerKey := strings.ToLower(strings.TrimSpace(a.Provider))
 		if providerKey == "" {
@@ -811,6 +813,16 @@ func (s *Service) registerModelsForAuth(a *coreauth.Auth) {
 	case "kimi":
 		models = registry.GetKimiModels()
 		models = applyExcludedModels(models, excluded)
+	case "cursor":
+		if entry := s.resolveConfigCursorKey(a); entry != nil {
+			if len(entry.Models) > 0 {
+				models = buildCursorConfigModels(entry)
+			}
+			if authKind == "apikey" {
+				excluded = entry.ExcludedModels
+			}
+		}
+		models = applyExcludedModels(models, excluded)
 	default:
 		// Handle OpenAI-compatibility providers by name using config
 		if s.cfg != nil {
@@ -1031,6 +1043,26 @@ func (s *Service) resolveConfigCodexKey(auth *coreauth.Auth) *config.CodexKey {
 	return nil
 }
 
+func (s *Service) resolveConfigCursorKey(auth *coreauth.Auth) *config.CursorKey {
+	if auth == nil || s.cfg == nil {
+		return nil
+	}
+	var attrToken string
+	if auth.Attributes != nil {
+		attrToken = strings.TrimSpace(auth.Attributes["session_token"])
+	}
+	if attrToken == "" {
+		return nil
+	}
+	for i := range s.cfg.CursorKey {
+		entry := &s.cfg.CursorKey[i]
+		if strings.EqualFold(strings.TrimSpace(entry.SessionToken), attrToken) {
+			return entry
+		}
+	}
+	return nil
+}
+
 func (s *Service) oauthExcludedModels(provider, authKind string) []string {
 	cfg := s.cfg
 	if cfg == nil {
@@ -1241,6 +1273,13 @@ func buildCodexConfigModels(entry *config.CodexKey) []*ModelInfo {
 		return nil
 	}
 	return buildConfigModels(entry.Models, "openai", "openai")
+}
+
+func buildCursorConfigModels(entry *config.CursorKey) []*ModelInfo {
+	if entry == nil {
+		return nil
+	}
+	return buildConfigModels(entry.Models, "cursor", "cursor")
 }
 
 func rewriteModelInfoName(name, oldID, newID string) string {

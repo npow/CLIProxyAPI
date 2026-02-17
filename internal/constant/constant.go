@@ -24,4 +24,7 @@ const (
 
 	// Antigravity represents the Antigravity response format identifier.
 	Antigravity = "antigravity"
+
+	// Cursor represents the Cursor IDE provider identifier.
+	Cursor = "cursor"
 )

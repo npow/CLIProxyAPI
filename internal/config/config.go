@@ -97,6 +97,9 @@ type Config struct {
 	// Used for services that use Vertex AI-style paths but with simple API key authentication.
 	VertexCompatAPIKey []VertexCompatKey `yaml:"vertex-api-key" json:"vertex-api-key"`
 
+	// CursorKey defines a list of Cursor session token configurations.
+	CursorKey []CursorKey `yaml:"cursor-api-key" json:"cursor-api-key"`
+
 	// AmpCode contains Amp CLI upstream configuration, management restrictions, and model mappings.
 	AmpCode AmpCode `yaml:"ampcode" json:"ampcode"`
 
@@ -337,6 +340,47 @@ type ClaudeModel struct {
 
 func (m ClaudeModel) GetName() string  { return m.Name }
 func (m ClaudeModel) GetAlias() string { return m.Alias }
+
+// CursorKey represents the configuration for a Cursor session token,
+// including the session token itself and an optional machine ID.
+type CursorKey struct {
+	// SessionToken is the Cursor session/access token for API authentication.
+	SessionToken string `yaml:"session-token" json:"session-token"`
+
+	// MachineID is the optional machine identifier used for checksum generation.
+	MachineID string `yaml:"machine-id,omitempty" json:"machine-id,omitempty"`
+
+	// Priority controls selection preference when multiple credentials match.
+	// Higher values are preferred; defaults to 0.
+	Priority int `yaml:"priority,omitempty" json:"priority,omitempty"`
+
+	// Prefix namespaces the models registered for this key.
+	Prefix string `yaml:"prefix,omitempty" json:"prefix,omitempty"`
+
+	// Headers are custom HTTP headers sent with every request for this key.
+	Headers map[string]string `yaml:"headers,omitempty" json:"headers,omitempty"`
+
+	// ProxyURL overrides the global proxy setting for this key if provided.
+	ProxyURL string `yaml:"proxy-url,omitempty" json:"proxy-url,omitempty"`
+
+	// Models defines upstream model names and aliases for request routing.
+	Models []CursorModel `yaml:"models,omitempty" json:"models,omitempty"`
+
+	// ExcludedModels lists model IDs that should be excluded for this provider.
+	ExcludedModels []string `yaml:"excluded-models,omitempty" json:"excluded-models,omitempty"`
+}
+
+// CursorModel describes a mapping between an alias and the actual upstream model name.
+type CursorModel struct {
+	// Name is the upstream model identifier used when issuing requests.
+	Name string `yaml:"name" json:"name"`
+
+	// Alias is the client-facing model name that maps to Name.
+	Alias string `yaml:"alias" json:"alias"`
+}
+
+func (m CursorModel) GetName() string  { return m.Name }
+func (m CursorModel) GetAlias() string { return m.Alias }
 
 // CodexKey represents the configuration for a Codex API key,
 // including the API key itself and an optional base URL for the API endpoint.
@@ -601,6 +645,9 @@ func LoadConfigOptional(configFile string, optional bool) (*Config, error) {
 	// Sanitize Claude key headers
 	cfg.SanitizeClaudeKeys()
 
+	// Sanitize Cursor keys: drop entries without session-token
+	cfg.SanitizeCursorKeys()
+
 	// Sanitize OpenAI compatibility providers: drop entries without base-url
 	cfg.SanitizeOpenAICompatibility()
 
@@ -780,6 +827,28 @@ func (cfg *Config) SanitizeClaudeKeys() {
 		entry.Headers = NormalizeHeaders(entry.Headers)
 		entry.ExcludedModels = NormalizeExcludedModels(entry.ExcludedModels)
 	}
+}
+
+// SanitizeCursorKeys removes Cursor key entries missing a session token.
+func (cfg *Config) SanitizeCursorKeys() {
+	if cfg == nil || len(cfg.CursorKey) == 0 {
+		return
+	}
+	out := make([]CursorKey, 0, len(cfg.CursorKey))
+	for i := range cfg.CursorKey {
+		e := cfg.CursorKey[i]
+		e.SessionToken = strings.TrimSpace(e.SessionToken)
+		e.MachineID = strings.TrimSpace(e.MachineID)
+		e.Prefix = normalizeModelPrefix(e.Prefix)
+		e.Headers = NormalizeHeaders(e.Headers)
+		e.ProxyURL = strings.TrimSpace(e.ProxyURL)
+		e.ExcludedModels = NormalizeExcludedModels(e.ExcludedModels)
+		if e.SessionToken == "" {
+			continue
+		}
+		out = append(out, e)
+	}
+	cfg.CursorKey = out
 }
 
 // SanitizeGeminiKeys deduplicates and normalizes Gemini credentials.

@@ -203,6 +203,35 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 		}
 	}
 
+	// Cursor session keys (do not print token material)
+	if len(oldCfg.CursorKey) != len(newCfg.CursorKey) {
+		changes = append(changes, fmt.Sprintf("cursor-api-key count: %d -> %d", len(oldCfg.CursorKey), len(newCfg.CursorKey)))
+	} else {
+		for i := range oldCfg.CursorKey {
+			o := oldCfg.CursorKey[i]
+			n := newCfg.CursorKey[i]
+			if strings.TrimSpace(o.SessionToken) != strings.TrimSpace(n.SessionToken) {
+				changes = append(changes, fmt.Sprintf("cursor[%d].session-token: updated", i))
+			}
+			if strings.TrimSpace(o.MachineID) != strings.TrimSpace(n.MachineID) {
+				changes = append(changes, fmt.Sprintf("cursor[%d].machine-id: updated", i))
+			}
+			if strings.TrimSpace(o.ProxyURL) != strings.TrimSpace(n.ProxyURL) {
+				changes = append(changes, fmt.Sprintf("cursor[%d].proxy-url: %s -> %s", i, formatProxyURL(o.ProxyURL), formatProxyURL(n.ProxyURL)))
+			}
+			oldModels := SummarizeCursorModels(o.Models)
+			newModels := SummarizeCursorModels(n.Models)
+			if oldModels.hash != newModels.hash {
+				changes = append(changes, fmt.Sprintf("cursor[%d].models: updated (%d -> %d entries)", i, oldModels.count, newModels.count))
+			}
+			oldExcluded := SummarizeExcludedModels(o.ExcludedModels)
+			newExcluded := SummarizeExcludedModels(n.ExcludedModels)
+			if oldExcluded.hash != newExcluded.hash {
+				changes = append(changes, fmt.Sprintf("cursor[%d].excluded-models: updated (%d -> %d entries)", i, oldExcluded.count, newExcluded.count))
+			}
+		}
+	}
+
 	// AmpCode settings (redacted where needed)
 	oldAmpURL := strings.TrimSpace(oldCfg.AmpCode.UpstreamURL)
 	newAmpURL := strings.TrimSpace(newCfg.AmpCode.UpstreamURL)

@@ -29,6 +29,11 @@ type VertexModelsSummary struct {
 	count int
 }
 
+type CursorModelsSummary struct {
+	hash  string
+	count int
+}
+
 // SummarizeGeminiModels hashes Gemini model aliases for change detection.
 func SummarizeGeminiModels(models []config.GeminiModel) GeminiModelsSummary {
 	if len(models) == 0 {
@@ -87,6 +92,27 @@ func SummarizeCodexModels(models []config.CodexModel) CodexModelsSummary {
 		}
 	})
 	return CodexModelsSummary{
+		hash:  hashJoined(keys),
+		count: len(keys),
+	}
+}
+
+// SummarizeCursorModels hashes Cursor model aliases for change detection.
+func SummarizeCursorModels(models []config.CursorModel) CursorModelsSummary {
+	if len(models) == 0 {
+		return CursorModelsSummary{}
+	}
+	keys := normalizeModelPairs(func(out func(key string)) {
+		for _, model := range models {
+			name := strings.TrimSpace(model.Name)
+			alias := strings.TrimSpace(model.Alias)
+			if name == "" && alias == "" {
+				continue
+			}
+			out(strings.ToLower(name) + "|" + strings.ToLower(alias))
+		}
+	})
+	return CursorModelsSummary{
 		hash:  hashJoined(keys),
 		count: len(keys),
 	}

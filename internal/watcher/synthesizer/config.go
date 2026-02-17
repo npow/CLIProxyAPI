@@ -31,6 +31,8 @@ func (s *ConfigSynthesizer) Synthesize(ctx *SynthesisContext) ([]*coreauth.Auth,
 	out = append(out, s.synthesizeClaudeKeys(ctx)...)
 	// Codex API Keys
 	out = append(out, s.synthesizeCodexKeys(ctx)...)
+	// Cursor session keys
+	out = append(out, s.synthesizeCursorKeys(ctx)...)
 	// OpenAI-compat
 	out = append(out, s.synthesizeOpenAICompat(ctx)...)
 	// Vertex-compat
@@ -169,6 +171,59 @@ func (s *ConfigSynthesizer) synthesizeCodexKeys(ctx *SynthesisContext) []*coreau
 			ID:         id,
 			Provider:   "codex",
 			Label:      "codex-apikey",
+			Prefix:     prefix,
+			Status:     coreauth.StatusActive,
+			ProxyURL:   proxyURL,
+			Attributes: attrs,
+			CreatedAt:  now,
+			UpdatedAt:  now,
+		}
+		ApplyAuthExcludedModelsMeta(a, cfg, ck.ExcludedModels, "apikey")
+		out = append(out, a)
+	}
+	return out
+}
+
+// synthesizeCursorKeys creates Auth entries for Cursor session tokens.
+func (s *ConfigSynthesizer) synthesizeCursorKeys(ctx *SynthesisContext) []*coreauth.Auth {
+	cfg := ctx.Config
+	now := ctx.Now
+	idGen := ctx.IDGenerator
+
+	out := make([]*coreauth.Auth, 0, len(cfg.CursorKey))
+	for i := range cfg.CursorKey {
+		ck := cfg.CursorKey[i]
+		token := strings.TrimSpace(ck.SessionToken)
+		if token == "" {
+			continue
+		}
+		prefix := strings.TrimSpace(ck.Prefix)
+		machineID := strings.TrimSpace(ck.MachineID)
+		proxyURL := strings.TrimSpace(ck.ProxyURL)
+		id, tokenHash := idGen.Next("cursor:session", token)
+		attrs := map[string]string{
+			"source":        fmt.Sprintf("config:cursor[%s]", tokenHash),
+			"session_token": token,
+			// "api_key" is set so that AccountInfo() returns ("api_key", token),
+			// which enables model alias resolution in the routing layer
+			// (applyAPIKeyModelAlias). Without this, cursor auth entries are
+			// treated as non-API-key providers and alias lookup is skipped.
+			"api_key": token,
+		}
+		if machineID != "" {
+			attrs["machine_id"] = machineID
+		}
+		if ck.Priority != 0 {
+			attrs["priority"] = strconv.Itoa(ck.Priority)
+		}
+		if hash := diff.ComputeCursorModelsHash(ck.Models); hash != "" {
+			attrs["models_hash"] = hash
+		}
+		addConfigHeadersToAttrs(ck.Headers, attrs)
+		a := &coreauth.Auth{
+			ID:         id,
+			Provider:   "cursor",
+			Label:      "cursor-session",
 			Prefix:     prefix,
 			Status:     coreauth.StatusActive,
 			ProxyURL:   proxyURL,
